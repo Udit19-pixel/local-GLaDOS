@@ -1,0 +1,1 @@
+"""Sensors observe the desktop and produce Events."""
