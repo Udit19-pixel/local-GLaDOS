@@ -7,8 +7,11 @@ class Config:
     # Models and voice
     llm_model: str = "llama3.2"
     voice_model: str = "en_US-lessac-medium.onnx"
-    piper_bin: str = r"piper\piper.exe"
     whisper_model: str = "base"
+
+    # System tray
+    enable_tray: bool = True
+    start_hidden: bool = False
 
     # Feature switches
     enable_voice: bool = True
@@ -17,6 +20,14 @@ class Config:
     # Microphone
     sample_rate: int = 16000
     record_seconds: int = 5
+
+     # Voice shaping
+    voice_length_scale: float = 1.15   # >1 = slower, more deliberate
+    voice_pitch: float = 0.88          # <1 = deeper
+    voice_echo: bool = True
+
+    # On-screen face
+    enable_face: bool = True
 
     # Sensors
     downloads_dir: str = os.path.expanduser("~/Downloads")

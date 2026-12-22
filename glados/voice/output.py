@@ -1,4 +1,4 @@
-"""Text-to-speech with piper-tts and playback with sounddevice (IO)."""
+"""Text-to-speech with piper-tts, shaped by effects, played with sounddevice (IO)."""
 
 import os
 import queue
@@ -13,11 +13,16 @@ from piper_tts import PiperVoice
 
 from glados.config import Config
 from glados.runtime import drain
+from glados.voice.effects import glados_filter
+
+try:
+    from piper_tts import SynthesisConfig
+except ImportError:
+    SynthesisConfig = None
 
 
 @lru_cache(maxsize=1)
 def load_voice(model_path: str) -> PiperVoice:
-    """Loads the voice once and reuses it for every reply."""
     return PiperVoice.load(model_path)
 
 
@@ -26,13 +31,20 @@ def synthesize(cfg: Config, text: str) -> str:
     os.close(fd)
     voice = load_voice(cfg.voice_model)
     with wave.open(path, "wb") as wav_file:
-        voice.synthesize_wav(text, wav_file)
+        if SynthesisConfig is not None:
+            syn = SynthesisConfig(length_scale=cfg.voice_length_scale)
+            voice.synthesize_wav(text, wav_file, syn_config=syn)
+        else:
+            voice.synthesize_wav(text, wav_file)
     return path
 
 
-def play_file(path: str) -> None:
-    data, sr = sf.read(path)
-    sd.play(data, sr)
+def play_file(cfg: Config, path: str) -> None:
+    data, sr = sf.read(path, dtype="float32")
+    if data.ndim > 1:
+        data = data.mean(axis=1)
+    shaped = glados_filter(data, sr, cfg.voice_pitch, cfg.voice_echo)
+    sd.play(shaped, sr)
     sd.wait()
 
 
@@ -41,7 +53,7 @@ def speak(cfg: Config, text: str, speaking: threading.Event) -> None:
     path = None
     try:
         path = synthesize(cfg, text)
-        play_file(path)
+        play_file(cfg, path)
     except Exception as e:
         print("Speech error:", e)
     finally:

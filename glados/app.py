@@ -3,6 +3,7 @@
 import queue
 import threading
 import time
+from functools import partial
 
 from glados.brain import react
 from glados.config import Config
@@ -12,9 +13,10 @@ from glados.runtime import make_watcher, start_daemon
 from glados.sensors.downloads import start_downloads_observer
 from glados.sensors.processes import diff_launches, snapshot_processes
 from glados.sensors.window import active_window_title, diff_window
+from glados.tray import build_tray
+from glados.ui import run_face
 from glados.voice.input import load_stt, voice_loop
 from glados.voice.output import speaker_loop
-from functools import partial
 
 
 def start_auto_comments(cfg: Config, events_q: queue.Queue,
@@ -32,6 +34,7 @@ def start_auto_comments(cfg: Config, events_q: queue.Queue,
 def run(cfg: Config = Config()) -> None:
     events_q: queue.Queue = queue.Queue()
     speech_q: queue.Queue = queue.Queue()
+    tray_q: queue.Queue = queue.Queue()
     speaking = threading.Event()
 
     start_daemon(speaker_loop, cfg, speech_q, speaking)
@@ -42,7 +45,20 @@ def run(cfg: Config = Config()) -> None:
     speech_q.put(GREETING)
 
     if cfg.enable_voice:
-        voice_loop(cfg, load_stt(cfg), speech_q, speaking)
-    else:
-        while True:                 # comment-only mode
+        stt = load_stt(cfg)
+        start_daemon(voice_loop, cfg, stt, speech_q, speaking)
+
+    if not cfg.enable_face:
+        while True:
             time.sleep(1)
+
+    icon = None
+    if cfg.enable_tray:
+        icon = build_tray(tray_q)
+        icon.run_detached()          # tray runs in its own thread
+
+    # Blocks on the main thread until the Quit menu item is chosen.
+    run_face(speaking, tray_q, start_hidden=cfg.start_hidden and cfg.enable_tray)
+
+    if icon is not None:
+        icon.stop()
