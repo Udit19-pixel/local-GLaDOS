@@ -6,3 +6,4 @@ piper/
 *.onnx.json
 *.wav
 .env
+.claude
