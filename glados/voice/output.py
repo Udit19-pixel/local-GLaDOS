@@ -48,7 +48,10 @@ def play_file(cfg: Config, path: str) -> None:
     sd.wait()
 
 
-def speak(cfg: Config, text: str, speaking: threading.Event) -> None:
+def speak(cfg: Config, text: str, speaking: threading.Event,
+         subtitles_q: queue.Queue = None) -> None:
+    if subtitles_q is not None:
+        subtitles_q.put(text)
     speaking.set()
     path = None
     try:
@@ -63,6 +66,6 @@ def speak(cfg: Config, text: str, speaking: threading.Event) -> None:
 
 
 def speaker_loop(cfg: Config, speech_q: queue.Queue,
-                 speaking: threading.Event) -> None:
+                 speaking: threading.Event, subtitles_q: queue.Queue = None) -> None:
     for text in drain(speech_q):
-        speak(cfg, text, speaking)
+        speak(cfg, text, speaking, subtitles_q)

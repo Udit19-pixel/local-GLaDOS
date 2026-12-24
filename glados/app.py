@@ -13,8 +13,8 @@ from glados.runtime import make_watcher, start_daemon
 from glados.sensors.downloads import start_downloads_observer
 from glados.sensors.processes import diff_launches, snapshot_processes
 from glados.sensors.window import active_window_title, diff_window
+from glados.overlay import run_overlay
 from glados.tray import build_tray
-from glados.ui import run_face
 from glados.voice.input import load_stt, voice_loop
 from glados.voice.output import speaker_loop
 
@@ -35,9 +35,10 @@ def run(cfg: Config = Config()) -> None:
     events_q: queue.Queue = queue.Queue()
     speech_q: queue.Queue = queue.Queue()
     tray_q: queue.Queue = queue.Queue()
+    subtitles_q: queue.Queue = queue.Queue()
     speaking = threading.Event()
 
-    start_daemon(speaker_loop, cfg, speech_q, speaking)
+    start_daemon(speaker_loop, cfg, speech_q, speaking, subtitles_q)
 
     if cfg.enable_auto_comments:
         start_auto_comments(cfg, events_q, speech_q)
@@ -58,7 +59,8 @@ def run(cfg: Config = Config()) -> None:
         icon.run_detached()          # tray runs in its own thread
 
     # Blocks on the main thread until the Quit menu item is chosen.
-    run_face(speaking, tray_q, start_hidden=cfg.start_hidden and cfg.enable_tray)
+    run_overlay(speaking, tray_q, subtitles_q,
+               start_hidden=cfg.start_hidden and cfg.enable_tray)
 
     if icon is not None:
         icon.stop()

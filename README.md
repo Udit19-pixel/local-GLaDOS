@@ -34,8 +34,10 @@ glados-local/
     ├── pipeline.py                # events -> comments
     ├── brain.py                   # Ollama calls
     ├── runtime.py                 # thread helpers and generic poller
-    ├── ui.py                      # tkinter face window (main thread)
+    ├── overlay.py                 # borderless desktop overlay with the real GLaDOS face (main thread)
     ├── tray.py                    # system tray icon
+    ├── assets/
+    │   └── glados_face.png        # cutout used by overlay.py
     ├── sensors/
     │   ├── window.py              # active window detection
     │   ├── processes.py           # process launch detection
@@ -97,6 +99,14 @@ python main.py
 ```
 
 On first run, Whisper downloads its `base` speech model.
+
+### 6. (Optional) Start automatically at Windows logon
+
+```powershell
+python scripts\setup_autostart.py
+```
+
+Drops a hidden launcher in your Startup folder. To undo, delete the `.vbs` file the script prints the path to.
 
 ## Configuration
 

@@ -1,7 +1,9 @@
-"""Floating monitor overlay for the top-left of the screen.
-Styled as a dark test-chamber monitor. Must run on the main thread (tkinter requirement)."""
+"""Floating desktop overlay: the real GLaDOS head (glados/assets/glados_face.png),
+borderless and pinned to the top-left corner, with an animated pupil and a
+test-chamber subtitle bar. Must run on the main thread (tkinter requirement)."""
 
 import math
+import os
 import queue
 import random
 import threading
@@ -9,38 +11,31 @@ import time
 import tkinter as tk
 from typing import Tuple
 
-WIDTH, HEIGHT = 320, 280
+from PIL import Image, ImageDraw, ImageTk
+
+ASSET_PATH = os.path.join(os.path.dirname(__file__), "assets", "glados_face.png")
 KEY = "#000001"              # made fully transparent on Windows
-PANEL = "#07080a"            # fallback background on other platforms
 
-# Lens palette
-LENS_OUTER = "#5a2300"
-LENS_MID = "#c24a0a"
-LENS_CORE = "#ff8a2a"
-SLIT = "#140a04"
-HIGHLIGHT = "#ffe2b8"
-GLOW_1 = "#1a0a02"
-GLOW_2 = "#3a1604"
-GLOW_3 = "#6a2a08"
+# Pupil anchor and animation radii, tuned to glados_face.png's cropped/scaled pixels.
+EYE_CX, EYE_CY = 258, 157
+PUPIL_OUTER, PUPIL_CORE, PUPIL_HILITE = 11, 6, 3
+TALK_SWELL = 4
+DRIFT = 5
+RING_COLOR = (214, 132, 36)
+CORE_COLOR = (255, 210, 80)
+HILITE_COLOR = (255, 245, 212)
 
-# Mechanical ring and ticks
-RING = "#4a3a2e"
-TICK = "#8a6a4a"
-LABEL = "#c9793a"
-
-# Subtitle bar (terminal readout)
+BAR_H = 72
 BAR_BG = "#0d0f0c"
 BAR_EDGE = "#5a3a1e"
 BAR_TEXT = "#ffb35c"
 BAR_DIM = "#6b4a26"
+LABEL = "#c9793a"
 
 FRAME_MS = 33
 COMMAND_MS = 100
 MIN_SUBTITLE_S = 3.0
 TYPE_CPS = 38                # characters revealed per second
-
-CX, CY = 160, 108            # lens center
-BAR_TOP, BAR_BOTTOM = 200, 262
 
 
 def subtitle_seconds(text: str) -> float:
@@ -48,30 +43,39 @@ def subtitle_seconds(text: str) -> float:
     return max(MIN_SUBTITLE_S, len(text) / TYPE_CPS + 2.0)
 
 
+def _load_base() -> Image.Image:
+    """Composite the cutout PNG onto the transparency key color once, so later
+    frames only need to stamp the pupil on top (no per-frame alpha blending)."""
+    face = Image.open(ASSET_PATH).convert("RGBA")
+    key_rgb = tuple(int(KEY[i:i + 2], 16) for i in (1, 3, 5))
+    bg = Image.new("RGBA", face.size, key_rgb + (255,))
+    return Image.alpha_composite(bg, face).convert("RGB")
+
+
 def run_overlay(speaking: threading.Event, commands: queue.Queue,
-                subtitles: queue.Queue, pos: Tuple[int, int] = (20, 20),
+                subtitles: queue.Queue = None, pos: Tuple[int, int] = (20, 20),
                 start_hidden: bool = False) -> None:
+    base = _load_base()
+    width, height = base.size
+    total_h = height + BAR_H
+
     root = tk.Tk()
     root.overrideredirect(True)              # no title bar, no taskbar entry
     root.attributes("-topmost", True)
-
+    root.configure(bg=KEY)
+    root.geometry(f"{width}x{total_h}+{pos[0]}+{pos[1]}")
     try:
         root.attributes("-transparentcolor", KEY)
-        bg = KEY
     except tk.TclError:
-        bg = PANEL
+        pass
 
-    root.configure(bg=bg)
-    root.geometry(f"{WIDTH}x{HEIGHT}+{pos[0]}+{pos[1]}")
-
-    canvas = tk.Canvas(root, width=WIDTH, height=HEIGHT, bg=bg, highlightthickness=0)
+    canvas = tk.Canvas(root, width=width, height=total_h, bg=KEY, highlightthickness=0)
     canvas.pack()
+    image_item = canvas.create_image(0, 0, anchor="nw")
 
-    st = {
-        "t": 0, "blink": 0, "hidden": False,
-        "subtitle": "", "sub_start": 0.0, "sub_until": 0.0,
-        "dx": 0, "dy": 0,
-    }
+    st = {"t": 0, "blink": 0, "hidden": False,
+          "subtitle": "", "sub_start": 0.0, "sub_until": 0.0,
+          "dx": 0, "dy": 0, "photo": None}
 
     if start_hidden:
         root.withdraw()
@@ -88,75 +92,34 @@ def run_overlay(speaking: threading.Event, commands: queue.Queue,
     canvas.bind("<ButtonPress-1>", on_press)
     canvas.bind("<B1-Motion>", on_drag)
 
-    def draw_lens(t: int, talking: bool) -> None:
-        # Base radius breathes while idle and swells while talking.
-        if talking:
-            r = 60 + 7 * abs(math.sin(t * 0.9))
-        else:
-            r = 60 + 2.5 * math.sin(t * 0.08)
-
-        # Idle blink: a thin horizontal line replaces the lens for a few frames.
-        if not talking and st["blink"] == 0 and random.random() < 0.01:
-            st["blink"] = 5
+    def draw_frame(t: int, talking: bool) -> Image.Image:
+        frame = base.copy()
+        if not talking and st["blink"] == 0 and random.random() < 0.012:
+            st["blink"] = 6
         blinking = st["blink"] > 0
         if blinking:
             st["blink"] -= 1
+            return frame   # base already shows the eye "closed" (housing, no pupil)
 
-        # Layered glow behind the lens.
-        for extra, color in ((26, GLOW_1), (17, GLOW_2), (9, GLOW_3)):
-            canvas.create_oval(CX - r - extra, CY - r - extra,
-                               CX + r + extra, CY + r + extra,
-                               fill=color, outline="")
+        drift_x = EYE_CX + DRIFT * math.sin(t * 0.03)
+        drift_y = EYE_CY + DRIFT * 0.5 * math.sin(t * 0.021 + 1.0)
+        outer = PUPIL_OUTER + (TALK_SWELL * abs(math.sin(t * 0.9)) if talking else 0)
 
-        if blinking:
-            canvas.create_line(CX - r, CY, CX + r, CY, fill=LENS_CORE, width=3)
-            return
-
-        # Outer tick ring: 60 marks, every fifth one longer.
-        tick_r = r + 34
-        for k in range(60):
-            a = math.radians(k * 6 + (t * (1.5 if talking else 0.3)))
-            length = 9 if k % 5 == 0 else 4
-            x1, y1 = CX + math.cos(a) * tick_r, CY + math.sin(a) * tick_r
-            x2, y2 = CX + math.cos(a) * (tick_r + length), CY + math.sin(a) * (tick_r + length)
-            canvas.create_line(x1, y1, x2, y2, fill=TICK, width=1)
-
-        # Mechanical ring: twelve segments with gaps, rotating.
-        seg_r = r + 20
-        rot = (t * (10 if talking else 2)) % 360
-        for k in range(12):
-            canvas.create_arc(CX - seg_r, CY - seg_r, CX + seg_r, CY + seg_r,
-                              start=rot + k * 30, extent=20, style="arc",
-                              outline=RING, width=4)
-
-        # Lens body: outer rim, bright core, dark slit at the center.
-        canvas.create_oval(CX - r, CY - r, CX + r, CY + r, fill=LENS_OUTER, outline="")
-        canvas.create_oval(CX - r * 0.9, CY - r * 0.9, CX + r * 0.9, CY + r * 0.9,
-                           fill=LENS_MID, outline="")
-        canvas.create_oval(CX - r * 0.72, CY - r * 0.72, CX + r * 0.72, CY + r * 0.72,
-                           fill=LENS_CORE, outline="")
-
-        drift = 0 if talking else 5 * math.sin(t * 0.03)
-        slit_w = r * 0.16
-        slit_h = r * 0.5
-        canvas.create_oval(CX + drift - slit_w, CY - slit_h,
-                           CX + drift + slit_w, CY + slit_h,
-                           fill=SLIT, outline="")
-        canvas.create_oval(CX - r * 0.42 + drift * 0.5, CY - r * 0.52,
-                           CX - r * 0.2 + drift * 0.5, CY - r * 0.34,
-                           fill=HIGHLIGHT, outline="")
-
-    def draw_header(talking: bool) -> None:
-        canvas.create_text(16, 16, anchor="nw", fill=LABEL,
-                           font=("Consolas", 9, "bold"),
-                           text="ENRICHMENT CENTER // MONITOR")
-        status = "ACTIVE SPEECH" if talking else "OBSERVING"
-        canvas.create_text(16, 32, anchor="nw", fill=BAR_DIM,
-                           font=("Consolas", 8), text=f"STATUS: {status}")
+        draw = ImageDraw.Draw(frame)
+        draw.ellipse((drift_x - outer, drift_y - outer, drift_x + outer, drift_y + outer),
+                     fill=RING_COLOR)
+        draw.ellipse((drift_x - PUPIL_CORE, drift_y - PUPIL_CORE,
+                     drift_x + PUPIL_CORE, drift_y + PUPIL_CORE), fill=CORE_COLOR)
+        draw.ellipse((drift_x - PUPIL_HILITE - 2, drift_y - PUPIL_HILITE - 3,
+                     drift_x + PUPIL_HILITE - 2, drift_y + PUPIL_HILITE - 3), fill=HILITE_COLOR)
+        return frame
 
     def draw_subtitle_bar(talking: bool, now: float) -> None:
-        canvas.create_rectangle(14, BAR_TOP, WIDTH - 14, BAR_BOTTOM,
-                                fill=BAR_BG, outline=BAR_EDGE, width=1)
+        canvas.create_rectangle(10, height + 6, width - 10, total_h - 4,
+                                fill=BAR_BG, outline=BAR_EDGE, width=1, tag="ui")
+        canvas.create_text(18, height + 12, anchor="nw", fill=LABEL,
+                           font=("Consolas", 9, "bold"),
+                           text="ENRICHMENT CENTER // MONITOR", tag="ui")
 
         if st["subtitle"] and now < st["sub_until"]:
             elapsed = now - st["sub_start"]
@@ -164,24 +127,24 @@ def run_overlay(speaking: threading.Event, commands: queue.Queue,
             text = "> " + st["subtitle"][:shown_chars]
             if shown_chars < len(st["subtitle"]) and int(now * 4) % 2 == 0:
                 text += "_"
-            # Occasional flicker, like a failing CRT.
             color = BAR_DIM if random.random() < 0.02 else BAR_TEXT
         else:
             text = "> " + ("TRANSMITTING..." if talking else "AWAITING INPUT_")
             color = BAR_DIM
 
-        canvas.create_text(24, BAR_TOP + 12, anchor="nw", width=WIDTH - 48,
-                           fill=color, font=("Consolas", 10), text=text)
+        canvas.create_text(18, height + 30, anchor="nw", width=width - 36,
+                           fill=color, font=("Consolas", 10), text=text, tag="ui")
 
     def draw() -> None:
-        canvas.delete("all")
+        canvas.delete("ui")
         t = st["t"]
         st["t"] += 1
         talking = speaking.is_set()
         now = time.time()
 
-        draw_lens(t, talking)
-        draw_header(talking)
+        frame = draw_frame(t, talking)
+        st["photo"] = ImageTk.PhotoImage(frame)   # keep a reference or Tk drops it
+        canvas.itemconfig(image_item, image=st["photo"])
         draw_subtitle_bar(talking, now)
 
     def handle_commands() -> None:
@@ -203,6 +166,8 @@ def run_overlay(speaking: threading.Event, commands: queue.Queue,
         root.after(COMMAND_MS, handle_commands)
 
     def pump_subtitles() -> None:
+        if subtitles is None:
+            return
         while True:
             try:
                 text = subtitles.get_nowait()
