@@ -152,3 +152,14 @@ To change her personality, edit `system_prompt` (for conversation) and `react_pr
 | Recording picks up GLaDOS | Use headphones. |
 | No window comments on Linux | Use an X11 session and install `xdotool`. |
 | Tray icon missing | Check the taskbar overflow (`^`) and drag the icon out. |
+
+## Credits
+
+GLaDOS and her voice are the property of Valve Corporation (*Portal*), performed by Ellen McLain. Nothing here is affiliated with or endorsed by Valve; this is a fan project for personal, non-commercial use.
+
+- [Ollama](https://ollama.com) / [`llama3.2`](https://ollama.com/library/llama3.2) — the local language model.
+- [faster-whisper](https://github.com/SYSTRAN/faster-whisper) — speech-to-text.
+- [`WarriorMama777/GLaDOS_TTS`](https://huggingface.co/WarriorMama777/GLaDOS_TTS) — the GLaDOS voice checkpoint used here (`Portal_GLaDOS_v1`), trained on her [Portal voice lines](https://theportalwiki.com/wiki/GLaDOS_voice_lines_(Portal)); distributed under CreativeML Open RAIL-M.
+- [Style-Bert-VITS2](https://github.com/litagin02/Style-Bert-VITS2) — the TTS architecture/library that runs the voice checkpoint above.
+- [`microsoft/deberta-v3-large`](https://huggingface.co/microsoft/deberta-v3-large) — the BERT model Style-Bert-VITS2 uses for English text understanding.
+- The on-screen face in `glados/assets/` is cropped from a screenshot of GLaDOS in *Portal*, background-removed for the overlay. It's included for personal use only and isn't meant for redistribution.
