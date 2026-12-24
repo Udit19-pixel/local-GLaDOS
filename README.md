@@ -7,8 +7,8 @@ A local, voice-enabled desktop companion inspired by GLaDOS from *Portal*. It wa
 - **Automatic commentary:** Reacts to window changes, launched apps, and finished downloads, with rate limiting so she doesn't narrate every click.
 - **Voice conversation:** Speak into your microphone and she replies aloud (Whisper for speech-to-text).
 - **Local LLM:** Uses [Ollama](https://ollama.com) with `llama3.2`, so no cloud API is needed.
-- **Voice shaping:** Piper TTS with pitch lowering and a light echo for a more GLaDOS-like sound.
-- **On-screen face:** A small animated window with an eye and an equalizer that moves while she talks.
+- **Voice:** The actual GLaDOS voice model ([Style-Bert-VITS2](https://github.com/litagin02/Style-Bert-VITS2), trained on her lines), with a light echo for a test-chamber feel.
+- **On-screen face:** A borderless overlay of GLaDOS's real head, pinned to a screen corner, with an animated eye that blinks and drifts.
 - **System tray:** Show, hide, or quit from the notification area without closing the app.
 
 ## Requirements
@@ -24,8 +24,6 @@ A local, voice-enabled desktop companion inspired by GLaDOS from *Portal*. It wa
 glados-local/
 ├── main.py                        # entry point
 ├── requirements.txt
-├── en_US-lessac-medium.onnx       # Piper voice model (downloaded, not committed)
-├── en_US-lessac-medium.onnx.json  # Piper voice config (downloaded, not committed)
 └── glados/
     ├── app.py                     # composition root: wires everything together
     ├── config.py                  # all settings in one frozen dataclass
@@ -37,7 +35,8 @@ glados-local/
     ├── overlay.py                 # borderless desktop overlay with the real GLaDOS face (main thread)
     ├── tray.py                    # system tray icon
     ├── assets/
-    │   └── glados_face.png        # cutout used by overlay.py
+    │   ├── glados_face.png        # cutout used by overlay.py
+    │   └── voice/                 # GLaDOS voice model (downloaded, not committed)
     ├── sensors/
     │   ├── window.py              # active window detection
     │   ├── processes.py           # process launch detection
@@ -80,17 +79,30 @@ ollama pull llama3.2
 
 Ollama runs in the background after installation. If you get `connection refused`, start it with `ollama serve`.
 
-### 4. Download the Piper voice model
+### 4. Install torch and download the GLaDOS voice model
 
-Run these from the project root:
+`style-bert-vits2` needs PyTorch; install the CUDA build if you have an NVIDIA GPU (much faster), otherwise the CPU build:
 
 ```powershell
-$BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/lessac/medium"
-Invoke-WebRequest "$BASE/en_US-lessac-medium.onnx" -OutFile en_US-lessac-medium.onnx
-Invoke-WebRequest "$BASE/en_US-lessac-medium.onnx.json" -OutFile en_US-lessac-medium.onnx.json
+pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu121   # NVIDIA GPU
+# or: pip install torch torchaudio                                               # CPU only
 ```
 
-The `.onnx` file is about 60 MB. Both files must be in the project root.
+Then fetch the voice model with the `hf` CLI (from `huggingface_hub`):
+
+```powershell
+hf download WarriorMama777/GLaDOS_TTS `
+  "Models/Style-Bert_VITS2/Portal_GLaDOS_v1/Portal_GLaDOS_v1_e782_s50000.safetensors" `
+  "Models/Style-Bert_VITS2/Portal_GLaDOS_v1/config.json" `
+  "Models/Style-Bert_VITS2/Portal_GLaDOS_v1/style_vectors.npy" `
+  --local-dir glados\assets\voice
+Move-Item "glados\assets\voice\Models\Style-Bert_VITS2\Portal_GLaDOS_v1\Portal_GLaDOS_v1_e782_s50000.safetensors" "glados\assets\voice\model.safetensors"
+Move-Item "glados\assets\voice\Models\Style-Bert_VITS2\Portal_GLaDOS_v1\config.json" "glados\assets\voice\config.json"
+Move-Item "glados\assets\voice\Models\Style-Bert_VITS2\Portal_GLaDOS_v1\style_vectors.npy" "glados\assets\voice\style_vectors.npy"
+Remove-Item -Recurse "glados\assets\voice\Models"
+```
+
+The safetensors file is about 190 MB. First run also downloads an English BERT model (`microsoft/deberta-v3-large`, ~1.7 GB) that the voice model needs for text understanding.
 
 ### 5. Run
 
@@ -115,14 +127,13 @@ All settings live in `glados/config.py`:
 | Setting | Default | Purpose |
 |---|---|---|
 | `llm_model` | `llama3.2` | Ollama model name |
-| `voice_model` | `en_US-lessac-medium.onnx` | Piper voice file |
+| `voice_model_dir` | `glados/assets/voice` | Folder with model.safetensors/config.json/style_vectors.npy |
+| `voice_style` | `Neutral` | One of config.json's styles: Neutral, Standard, Deep, Light, Standard_02 |
 | `enable_voice` | `True` | Microphone conversation on/off |
 | `enable_auto_comments` | `True` | Automatic remarks on/off |
 | `enable_face` | `True` | Show the face window |
 | `enable_tray` | `True` | Show the tray icon |
 | `start_hidden` | `False` | Start minimized to the tray |
-| `voice_pitch` | `0.88` | Below 1 lowers the pitch |
-| `voice_length_scale` | `1.15` | Above 1 slows speech |
 | `voice_echo` | `True` | Light echo effect |
 | `downloads_dir` | `~/Downloads` | Folder to watch for new files |
 | `interesting_apps` | (set) | Process names that trigger launch comments |
@@ -135,8 +146,8 @@ To change her personality, edit `system_prompt` (for conversation) and `react_pr
 | Symptom | Fix |
 |---|---|
 | `LLM error:` | Ollama isn't running. Start the app or run `ollama serve`. |
-| `Speech error:` with a missing file | The `.onnx` or `.onnx.json` file isn't in the project root. |
-| `Speech error:` with a `synthesize_wav` error | Run `pip install -U piper-tts`. |
+| `Speech error:` with a missing file | `model.safetensors`/`config.json`/`style_vectors.npy` aren't in `glados/assets/voice`. |
+| Voice is very slow (tens of seconds per line) | Running on CPU. Install the CUDA build of torch if you have an NVIDIA GPU. |
 | Pylance "Variable not allowed in type expression" | Known Pylance warning for runtime-selected classes (watchdog, pystray). The code runs fine. |
 | Recording picks up GLaDOS | Use headphones. |
 | No window comments on Linux | Use an X11 session and install `xdotool`. |

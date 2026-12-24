@@ -7,3 +7,7 @@ faster-whisper
 pygetwindow   # Windows only
 pystray
 pillow
+style-bert-vits2
+transformers==4.41.2   # style-bert-vits2 is unpinned but newer transformers needs torch>=2.6
+sentencepiece          # DeBERTa tokenizer needs this but style-bert-vits2 doesn't declare it
+# also needs torch+torchaudio, installed separately (see README step 4)

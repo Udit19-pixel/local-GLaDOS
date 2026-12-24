@@ -1,14 +1,6 @@
-"""Pure audio effects that shape the Piper voice into something more GLaDOS-like."""
+"""Pure audio effects layered on top of the GLaDOS voice model's output."""
 
 import numpy as np
-
-
-def pitch_shift(samples: np.ndarray, factor: float) -> np.ndarray:
-    """Changes pitch by resampling. factor < 1 lowers the pitch and slows speech."""
-    new_len = int(len(samples) / factor)
-    old_x = np.linspace(0.0, 1.0, len(samples))
-    new_x = np.linspace(0.0, 1.0, new_len)
-    return np.interp(new_x, old_x, samples).astype(np.float32)
 
 
 def add_echo(samples: np.ndarray, sr: int,
@@ -23,6 +15,5 @@ def add_echo(samples: np.ndarray, sr: int,
     return np.clip(out, -1.0, 1.0)
 
 
-def glados_filter(samples: np.ndarray, sr: int, pitch: float, echo: bool) -> np.ndarray:
-    shaped = pitch_shift(samples, pitch)
-    return add_echo(shaped, sr) if echo else shaped
+def glados_filter(samples: np.ndarray, sr: int, echo: bool) -> np.ndarray:
+    return add_echo(samples, sr) if echo else samples

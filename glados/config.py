@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 class Config:
     # Models and voice
     llm_model: str = "llama3.2"
-    voice_model: str = "en_US-lessac-medium.onnx"
+    voice_model_dir: str = "glados/assets/voice"   # model.safetensors, config.json, style_vectors.npy
+    voice_style: str = "Neutral"                   # one of config.json's style2id keys
     whisper_model: str = "base"
 
     # System tray
@@ -22,8 +23,6 @@ class Config:
     record_seconds: int = 5
 
      # Voice shaping
-    voice_length_scale: float = 1.15   # >1 = slower, more deliberate
-    voice_pitch: float = 0.88          # <1 = deeper
     voice_echo: bool = True
 
     # On-screen face
