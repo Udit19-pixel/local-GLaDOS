@@ -24,7 +24,9 @@ def record(cfg: Config):
 
 
 def transcribe(stt: WhisperModel, audio) -> str:
-    segments, _ = stt.transcribe(audio, language="en")
+    # vad_filter skips segments with no detected speech, so silence/background
+    # noise doesn't get hallucinated into text like ". . . ." or "Thank you."
+    segments, _ = stt.transcribe(audio, language="en", vad_filter=True)
     return " ".join(s.text for s in segments).strip()
 
 
@@ -40,7 +42,7 @@ def voice_loop(cfg: Config, stt: WhisperModel, speech_q: queue.Queue,
     while True:
         wait_until_quiet(speaking, speech_q)
         text = transcribe(stt, record(cfg))
-        if not text:
+        if not text or not any(c.isalpha() for c in text):
             continue
         if len(text.split()) < 2:
             continue
