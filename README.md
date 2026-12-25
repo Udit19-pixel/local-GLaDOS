@@ -112,14 +112,6 @@ python main.py
 
 On first run, Whisper downloads its `base` speech model.
 
-### 6. (Optional) Start automatically at Windows logon
-
-```powershell
-python scripts\setup_autostart.py
-```
-
-Drops a hidden launcher in your Startup folder. To undo, delete the `.vbs` file the script prints the path to.
-
 ## Configuration
 
 All settings live in `glados/config.py`:
