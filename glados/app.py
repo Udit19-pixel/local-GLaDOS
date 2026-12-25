@@ -64,3 +64,9 @@ def run(cfg: Config = Config()) -> None:
 
     if icon is not None:
         icon.stop()
+
+    # A plain return isn't enough: torch's CUDA context leaves native threads
+    # that can hang interpreter shutdown on Windows (same reason voice_loop's
+    # "goodbye" path uses this instead of just returning).
+    import os
+    os._exit(0)

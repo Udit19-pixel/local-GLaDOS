@@ -64,7 +64,18 @@ def speak(cfg: Config, text: str, speaking: threading.Event,
         speaking.clear()
 
 
+def _warm_output_device() -> None:
+    """The output device can take a moment to wake up on its first use, clipping
+    the start of whatever plays first. Priming it with silence avoids that."""
+    try:
+        sd.play(np.zeros(100, dtype=np.float32), 44100)
+        sd.wait()
+    except Exception:
+        pass
+
+
 def speaker_loop(cfg: Config, speech_q: queue.Queue,
                  speaking: threading.Event, subtitles_q: queue.Queue = None) -> None:
+    _warm_output_device()
     for text in drain(speech_q):
         speak(cfg, text, speaking, subtitles_q)

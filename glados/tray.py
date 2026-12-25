@@ -7,20 +7,27 @@ import pystray
 from typing import Any
 from PIL import Image, ImageDraw
 
-ORANGE = (255, 122, 26, 255)
-DARK = (7, 9, 12, 255)
+from glados.overlay import (ASSET_PATH, EYE_CX, EYE_CY, PUPIL_OUTER, PUPIL_CORE,
+                            PUPIL_HILITE, RING_COLOR, CORE_COLOR, HILITE_COLOR)
+
+CROP_HALF = 45
 
 
 def make_icon_image(size: int = 64) -> Image.Image:
-    """Draws a simple eye icon so no image file is needed."""
-    img = Image.new("RGBA", (size, size), DARK)
-    draw = ImageDraw.Draw(img)
-    pad = size // 8
-    draw.ellipse((pad, pad + size // 6, size - pad, size - pad - size // 6), fill=ORANGE)
-    c = size // 2
-    r = size // 8
-    draw.ellipse((c - r, c - r, c + r, c + r), fill=(255, 243, 224, 255))
-    return img
+    """Crops the eye from the real GLaDOS face for the tray icon. glados_face.png
+    has the pupil erased (overlay.py's animation base), so it's painted back on,
+    static and centered, the same way overlay.py draws it each frame."""
+    face = Image.open(ASSET_PATH).convert("RGBA")
+    draw = ImageDraw.Draw(face)
+    draw.ellipse((EYE_CX - PUPIL_OUTER, EYE_CY - PUPIL_OUTER,
+                 EYE_CX + PUPIL_OUTER, EYE_CY + PUPIL_OUTER), fill=RING_COLOR)
+    draw.ellipse((EYE_CX - PUPIL_CORE, EYE_CY - PUPIL_CORE,
+                 EYE_CX + PUPIL_CORE, EYE_CY + PUPIL_CORE), fill=CORE_COLOR)
+    draw.ellipse((EYE_CX - PUPIL_HILITE - 2, EYE_CY - PUPIL_HILITE - 3,
+                 EYE_CX + PUPIL_HILITE - 2, EYE_CY + PUPIL_HILITE - 3), fill=HILITE_COLOR)
+
+    box = (EYE_CX - CROP_HALF, EYE_CY - CROP_HALF, EYE_CX + CROP_HALF, EYE_CY + CROP_HALF)
+    return face.crop(box).resize((size, size), Image.LANCZOS)
 
 
 def build_tray(commands: queue.Queue) -> Any:
