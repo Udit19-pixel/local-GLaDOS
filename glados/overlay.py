@@ -25,7 +25,7 @@ RING_COLOR = (214, 132, 36)
 CORE_COLOR = (255, 210, 80)
 HILITE_COLOR = (255, 245, 212)
 
-BAR_H = 72
+BAR_H = 72   # minimum height; grows to fit longer lines
 BAR_BG = "#0d0f0c"
 BAR_EDGE = "#5a3a1e"
 BAR_TEXT = "#ffb35c"
@@ -57,25 +57,25 @@ def run_overlay(speaking: threading.Event, commands: queue.Queue,
                 start_hidden: bool = False) -> None:
     base = _load_base()
     width, height = base.size
-    total_h = height + BAR_H
+    init_total_h = height + BAR_H
 
     root = tk.Tk()
     root.overrideredirect(True)              # no title bar, no taskbar entry
     root.attributes("-topmost", True)
     root.configure(bg=KEY)
-    root.geometry(f"{width}x{total_h}+{pos[0]}+{pos[1]}")
+    root.geometry(f"{width}x{init_total_h}+{pos[0]}+{pos[1]}")
     try:
         root.attributes("-transparentcolor", KEY)
     except tk.TclError:
         pass
 
-    canvas = tk.Canvas(root, width=width, height=total_h, bg=KEY, highlightthickness=0)
+    canvas = tk.Canvas(root, width=width, height=init_total_h, bg=KEY, highlightthickness=0)
     canvas.pack()
     image_item = canvas.create_image(0, 0, anchor="nw")
 
     st = {"t": 0, "blink": 0, "hidden": False,
           "subtitle": "", "sub_start": 0.0, "sub_until": 0.0,
-          "dx": 0, "dy": 0, "photo": None}
+          "dx": 0, "dy": 0, "photo": None, "total_h": init_total_h}
 
     if start_hidden:
         root.withdraw()
@@ -115,9 +115,8 @@ def run_overlay(speaking: threading.Event, commands: queue.Queue,
         return frame
 
     def draw_subtitle_bar(talking: bool, now: float) -> None:
-        canvas.create_rectangle(10, height + 6, width - 10, total_h - 4,
-                                fill=BAR_BG, outline=BAR_EDGE, width=1, tag="ui")
-        canvas.create_text(18, height + 12, anchor="nw", fill=LABEL,
+        box_top = height + 6
+        canvas.create_text(18, box_top + 6, anchor="nw", fill=LABEL,
                            font=("Consolas", 9, "bold"),
                            text="ENRICHMENT CENTER // MONITOR", tag="ui")
 
@@ -132,8 +131,22 @@ def run_overlay(speaking: threading.Event, commands: queue.Queue,
             text = "> " + ("TRANSMITTING..." if talking else "AWAITING INPUT_")
             color = BAR_DIM
 
-        canvas.create_text(18, height + 30, anchor="nw", width=width - 36,
-                           fill=color, font=("Consolas", 10), text=text, tag="ui")
+        text_id = canvas.create_text(18, box_top + 24, anchor="nw", width=width - 36,
+                                     fill=color, font=("Consolas", 10), text=text, tag="ui")
+
+        bbox = canvas.bbox(text_id)
+        text_bottom = bbox[3] if bbox else box_top + 24
+        box_bottom = max(box_top + BAR_H - 12, text_bottom + 10)
+
+        rect_id = canvas.create_rectangle(10, box_top, width - 10, box_bottom,
+                                          fill=BAR_BG, outline=BAR_EDGE, width=1, tag="ui")
+        canvas.tag_lower(rect_id)   # behind the label/text, still above the face image
+
+        new_total_h = box_bottom + 6
+        if new_total_h != st["total_h"]:
+            st["total_h"] = new_total_h
+            root.geometry(f"{width}x{new_total_h}")
+            canvas.config(height=new_total_h)
 
     def draw() -> None:
         canvas.delete("ui")
