@@ -2,7 +2,6 @@ ollama
 psutil
 watchdog
 sounddevice
-soundfile
 faster-whisper
 pygetwindow   # Windows only
 pystray

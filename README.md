@@ -5,11 +5,11 @@ A local, voice-enabled desktop companion inspired by GLaDOS from *Portal*. It wa
 ## Features
 
 - **Automatic commentary:** Reacts to window changes, launched apps, and finished downloads, with rate limiting so she doesn't narrate every click.
-- **Voice conversation:** Speak into your microphone and she replies aloud (Whisper for speech-to-text).
+- **Voice conversation:** Speak into your microphone and she replies aloud (Whisper for speech-to-text, with voice-activity detection so silence and background noise aren't mistaken for speech).
 - **Local LLM:** Uses [Ollama](https://ollama.com) with `llama3.2`, so no cloud API is needed.
 - **Voice:** The actual GLaDOS voice model ([Style-Bert-VITS2](https://github.com/litagin02/Style-Bert-VITS2), trained on her lines), with a light echo for a test-chamber feel.
 - **On-screen face:** A borderless overlay of GLaDOS's real head, pinned to a screen corner, with an animated eye that blinks and drifts.
-- **System tray:** Show, hide, or quit from the notification area without closing the app.
+- **System tray:** Show, hide, or quit from the notification area, with an icon cropped from her own eye.
 
 ## Requirements
 
